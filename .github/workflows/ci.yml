@@ -36,9 +36,9 @@ jobs:
             family: windows
             execute: native
           - platform: windows_arm64
-            runner: windows-2022
+            runner: windows-11-arm
             family: windows
-            execute: none
+            execute: native
           - platform: linux_x86
             runner: ubuntu-22.04
             family: linux
@@ -50,10 +50,10 @@ jobs:
             packages: gcc g++
             execute: native
           - platform: linux_arm64
-            runner: ubuntu-22.04
+            runner: ubuntu-22.04-arm
             family: linux
-            packages: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu qemu-user
-            execute: qemu-aarch64
+            packages: gcc g++
+            execute: native
           - platform: macosx_x64
             runner: macos-15-intel
             family: macos
@@ -133,15 +133,6 @@ jobs:
             -Path "artifacts/native/${{ matrix.platform }}/$name" `
             -Platform '${{ matrix.platform }}' `
             -CanExecute
-
-      - name: Execute Linux Arm64 compiler through QEMU
-        if: matrix.execute == 'qemu-aarch64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          output="$(qemu-aarch64 -L /usr/aarch64-linux-gnu artifacts/native/linux_arm64/thrift -version)"
-          echo "$output"
-          grep -F "0.24.0" <<< "$output"
 
       - name: Upload native compiler
         uses: actions/upload-artifact@v7

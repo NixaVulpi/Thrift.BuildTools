@@ -79,10 +79,8 @@ elseif ($Platform.StartsWith("linux_", [StringComparison]::Ordinal)) {
         }
         "linux_arm64" {
             $configureArguments += @(
-                "-DCMAKE_SYSTEM_NAME=Linux",
-                "-DCMAKE_SYSTEM_PROCESSOR=aarch64",
-                "-DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc",
-                "-DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++",
+                "-DCMAKE_C_COMPILER=gcc",
+                "-DCMAKE_CXX_COMPILER=g++",
                 "-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -static-libstdc++"
             )
         }
