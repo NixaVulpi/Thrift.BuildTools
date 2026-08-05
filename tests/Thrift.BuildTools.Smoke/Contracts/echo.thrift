@@ -19,6 +19,6 @@ struct EchoResponse {
 }
 
 service EchoService {
-  EchoResponse echo(1: EchoRequest request),
-  oneway void notify(1: EchoRequest request)
+  EchoResponse Echo(1: EchoRequest request),
+  oneway void Notify(1: EchoRequest request)
 }

@@ -18,12 +18,12 @@ public static class ContractUsage
 
     public sealed class EchoHandler : EchoService.IAsync
     {
-        public Task<EchoResponse> echoAsync(EchoRequest? request, CancellationToken cancellationToken = default)
+        public Task<EchoResponse> EchoAsync(EchoRequest? request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new EchoResponse(EchoStatus.Accepted, request?.Message ?? ""));
         }
 
-        public Task notifyAsync(EchoRequest? request, CancellationToken cancellationToken = default)
+        public Task NotifyAsync(EchoRequest? request, CancellationToken cancellationToken = default)
         {
             return Task.CompletedTask;
         }
