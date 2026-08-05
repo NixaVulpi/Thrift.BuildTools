@@ -54,8 +54,7 @@ switch -Wildcard ($Platform) {
         }
     }
     "macosx_*" {
-        $magic = [BitConverter]::ToUInt32($bytes, 0)
-        if ($magic -ne 0xFEEDFACF) {
+        if ($bytes[0] -ne 0xCF -or $bytes[1] -ne 0xFA -or $bytes[2] -ne 0xED -or $bytes[3] -ne 0xFE) {
             throw "Native compiler '$resolvedPath' is not a 64-bit Mach-O executable."
         }
 
