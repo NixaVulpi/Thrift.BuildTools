@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <IsPackable>true</IsPackable>
+    <DevelopmentDependency>true</DevelopmentDependency>
+
+    <PackageId>Thrift.BuildTools</PackageId>
+    <Version>0.24.0</Version>
+    <Authors>Thrift.BuildTools Contributors</Authors>
+    <Description>Automatic Apache Thrift C# code generation for cross-platform SDK-style MSBuild projects.</Description>
+    <PackageTags>apache thrift idl codegen msbuild build tools</PackageTags>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <PackageReleaseNotes>Bundles CI-built Apache Thrift Compiler 0.24.0 binaries for Windows, Linux, and macOS on x86, x64, and Arm64 where supported.</PackageReleaseNotes>
+    <Title>Thrift.BuildTools</Title>
+    <Copyright>Copyright 2026 Thrift.BuildTools Contributors</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="buildTransitive/Thrift.BuildTools.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="buildTransitive/Thrift.BuildTools.targets" Pack="true" PackagePath="buildTransitive" />
+    <None Include="tools/windows_x86/thrift.exe" Pack="true" PackagePath="tools/windows_x86" />
+    <None Include="tools/windows_x64/thrift.exe" Pack="true" PackagePath="tools/windows_x64" />
+    <None Include="tools/windows_arm64/thrift.exe" Pack="true" PackagePath="tools/windows_arm64" />
+    <None Include="tools/linux_x86/thrift" Pack="true" PackagePath="tools/linux_x86" />
+    <None Include="tools/linux_x64/thrift" Pack="true" PackagePath="tools/linux_x64" />
+    <None Include="tools/linux_arm64/thrift" Pack="true" PackagePath="tools/linux_arm64" />
+    <None Include="tools/macosx_x64/thrift" Pack="true" PackagePath="tools/macosx_x64" />
+    <None Include="tools/macosx_arm64/thrift" Pack="true" PackagePath="tools/macosx_arm64" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../CHANGELOG.md" Pack="true" PackagePath="/" />
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <None Include="../../third-party/apache-thrift/LICENSE" Pack="true" PackagePath="third-party/apache-thrift" />
+    <None Include="../../third-party/apache-thrift/NOTICE" Pack="true" PackagePath="third-party/apache-thrift" />
+  </ItemGroup>
+
+  <Target Name="ValidateNativeToolsForPack" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('tools/windows_x86/thrift.exe')" Text="Missing CI-built compiler: tools/windows_x86/thrift.exe" />
+    <Error Condition="!Exists('tools/windows_x64/thrift.exe')" Text="Missing CI-built compiler: tools/windows_x64/thrift.exe" />
+    <Error Condition="!Exists('tools/windows_arm64/thrift.exe')" Text="Missing CI-built compiler: tools/windows_arm64/thrift.exe" />
+    <Error Condition="!Exists('tools/linux_x86/thrift')" Text="Missing CI-built compiler: tools/linux_x86/thrift" />
+    <Error Condition="!Exists('tools/linux_x64/thrift')" Text="Missing CI-built compiler: tools/linux_x64/thrift" />
+    <Error Condition="!Exists('tools/linux_arm64/thrift')" Text="Missing CI-built compiler: tools/linux_arm64/thrift" />
+    <Error Condition="!Exists('tools/macosx_x64/thrift')" Text="Missing CI-built compiler: tools/macosx_x64/thrift" />
+    <Error Condition="!Exists('tools/macosx_arm64/thrift')" Text="Missing CI-built compiler: tools/macosx_arm64/thrift" />
+  </Target>
+
+</Project>

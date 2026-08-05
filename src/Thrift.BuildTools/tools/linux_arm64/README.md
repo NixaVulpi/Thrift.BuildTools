@@ -1,0 +1,3 @@
+# CI output directory
+
+GitHub Actions places the Linux Arm64 `thrift` compiler here before packing. Native binaries are not stored in source control.

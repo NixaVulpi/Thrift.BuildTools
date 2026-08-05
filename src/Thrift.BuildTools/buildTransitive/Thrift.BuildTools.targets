@@ -1,0 +1,115 @@
+<Project>
+  <PropertyGroup>
+    <MSBuildAllProjects>$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
+    <ThriftBuildToolsEnabled Condition="'$(ThriftBuildToolsEnabled)' == ''">true</ThriftBuildToolsEnabled>
+    <_ThriftBuildToolsIsWindows>$([MSBuild]::IsOSPlatform('Windows'))</_ThriftBuildToolsIsWindows>
+    <ThriftToolsOs Condition="'$(ThriftToolsOs)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">windows</ThriftToolsOs>
+    <ThriftToolsOs Condition="'$(ThriftToolsOs)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux</ThriftToolsOs>
+    <ThriftToolsOs Condition="'$(ThriftToolsOs)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">macosx</ThriftToolsOs>
+    <_ThriftBuildToolsHostArchitecture>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</_ThriftBuildToolsHostArchitecture>
+    <ThriftToolsCpu Condition="'$(ThriftToolsCpu)' == '' and '$(_ThriftBuildToolsHostArchitecture)' == 'X86'">x86</ThriftToolsCpu>
+    <ThriftToolsCpu Condition="'$(ThriftToolsCpu)' == '' and '$(_ThriftBuildToolsHostArchitecture)' == 'X64'">x64</ThriftToolsCpu>
+    <ThriftToolsCpu Condition="'$(ThriftToolsCpu)' == '' and '$(_ThriftBuildToolsHostArchitecture)' == 'Arm64'">arm64</ThriftToolsCpu>
+    <_ThriftBuildToolsExecutableName Condition="'$(_ThriftBuildToolsIsWindows)' == 'true'">thrift.exe</_ThriftBuildToolsExecutableName>
+    <_ThriftBuildToolsExecutableName Condition="'$(_ThriftBuildToolsExecutableName)' == ''">thrift</_ThriftBuildToolsExecutableName>
+    <_ThriftBuildToolsPackagedCompiler>$(MSBuildThisFileDirectory)../tools/$(ThriftToolsOs)_$(ThriftToolsCpu)/$(_ThriftBuildToolsExecutableName)</_ThriftBuildToolsPackagedCompiler>
+    <ThriftCompilerPath Condition="'$(ThriftCompilerPath)' == ''">$(_ThriftBuildToolsPackagedCompiler)</ThriftCompilerPath>
+    <ThriftCompilerUsePathLookup Condition="'$(ThriftCompilerUsePathLookup)' == ''">false</ThriftCompilerUsePathLookup>
+    <ThriftExpectedCompilerVersion Condition="'$(ThriftExpectedCompilerVersion)' == ''">0.24.0</ThriftExpectedCompilerVersion>
+    <ThriftGenerator Condition="'$(ThriftGenerator)' == ''">netstd</ThriftGenerator>
+    <ThriftNetTarget Condition="'$(ThriftNetTarget)' == '' and $([System.String]::Copy('$(TargetFramework)').StartsWith('net8.'))">net8</ThriftNetTarget>
+    <ThriftNetTarget Condition="'$(ThriftNetTarget)' == '' and $([System.String]::Copy('$(TargetFramework)').StartsWith('net9.'))">net9</ThriftNetTarget>
+    <ThriftNetTarget Condition="'$(ThriftNetTarget)' == '' and $([System.String]::Copy('$(TargetFramework)').StartsWith('net10.'))">net10</ThriftNetTarget>
+    <ThriftGeneratorOptions Condition="'$(ThriftGeneratorOptions)' == '' and '$(ThriftNetTarget)' != ''">$(ThriftNetTarget),pascal,async_postfix</ThriftGeneratorOptions>
+    <ThriftGeneratorOptions Condition="'$(ThriftGeneratorOptions)' == ''">pascal,async_postfix</ThriftGeneratorOptions>
+    <ThriftRecursive Condition="'$(ThriftRecursive)' == ''">false</ThriftRecursive>
+    <ThriftStrict Condition="'$(ThriftStrict)' == ''">false</ThriftStrict>
+    <_ThriftBuildToolsIntermediateOutputPath Condition="'$(IntermediateOutputPath)' != ''">$(IntermediateOutputPath)</_ThriftBuildToolsIntermediateOutputPath>
+    <_ThriftBuildToolsIntermediateOutputPath Condition="'$(_ThriftBuildToolsIntermediateOutputPath)' == ''">$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/</_ThriftBuildToolsIntermediateOutputPath>
+    <_ThriftBuildToolsOutputDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(_ThriftBuildToolsIntermediateOutputPath)', 'Generated', 'Thrift'))</_ThriftBuildToolsOutputDir>
+    <_ThriftBuildToolsGeneratorSpec>$(ThriftGenerator)</_ThriftBuildToolsGeneratorSpec>
+    <_ThriftBuildToolsGeneratorSpec Condition="'$(ThriftGeneratorOptions)' != ''">$(ThriftGenerator):$(ThriftGeneratorOptions)</_ThriftBuildToolsGeneratorSpec>
+    <_ThriftBuildToolsGenerationInputs>@(Thrift);$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath)</_ThriftBuildToolsGenerationInputs>
+    <_ThriftBuildToolsGenerationInputs Condition="'$(ThriftCompilerUsePathLookup)' != 'true'">$(_ThriftBuildToolsGenerationInputs);$(ThriftCompilerPath)</_ThriftBuildToolsGenerationInputs>
+  </PropertyGroup>
+
+  <Target Name="_ThriftBuildToolsValidate"
+          Condition="'$(ThriftBuildToolsEnabled)' == 'true' and '@(Thrift)' != ''">
+    <Error Condition="!$([MSBuild]::IsOSPlatform('Windows')) and !$([MSBuild]::IsOSPlatform('Linux')) and !$([MSBuild]::IsOSPlatform('OSX'))"
+           Text="Thrift.BuildTools supports Windows, Linux, and macOS build hosts." />
+    <Error Condition="'$(ThriftCompilerUsePathLookup)' != 'true' and !Exists('$(ThriftCompilerPath)')"
+           Text="Apache Thrift compiler was not found at '$(ThriftCompilerPath)'." />
+    <Error Condition="'$(ThriftGenerator)' != 'netstd'"
+           Text="Thrift.BuildTools currently supports only the Apache Thrift netstd generator." />
+    <Error Condition="'$(ThriftCompilerUsePathLookup)' != 'true' and ('$(ThriftToolsOs)' == '' or '$(ThriftToolsCpu)' == '')"
+           Text="Thrift.BuildTools does not support this build host architecture: $(_ThriftBuildToolsHostArchitecture). Set ThriftCompilerPath explicitly to use a custom compiler." />
+
+    <Exec Condition="'$(_ThriftBuildToolsIsWindows)' != 'true' and '$(ThriftCompilerUsePathLookup)' != 'true' and Exists('$(ThriftCompilerPath)')"
+          Command="chmod +x &quot;$(ThriftCompilerPath)&quot;"
+          StandardOutputImportance="Low" />
+
+    <Exec Condition="'$(ThriftCompilerUsePathLookup)' == 'true'"
+          Command="&quot;$(ThriftCompilerPath)&quot; -version"
+          ConsoleToMSBuild="true"
+          IgnoreExitCode="true"
+          StandardOutputImportance="Low"
+          StandardErrorImportance="Low">
+      <Output TaskParameter="ExitCode" PropertyName="_ThriftBuildToolsCompilerProbeExitCode" />
+      <Output TaskParameter="ConsoleOutput" ItemName="_ThriftBuildToolsCompilerProbeOutput" />
+    </Exec>
+    <Error Condition="'$(ThriftCompilerUsePathLookup)' == 'true' and '$(_ThriftBuildToolsCompilerProbeExitCode)' != '0'"
+           Text="Apache Thrift compiler was not found through PATH as '$(ThriftCompilerPath)'. Install Apache Thrift Compiler $(ThriftExpectedCompilerVersion) or set ThriftCompilerPath." />
+    <PropertyGroup Condition="'$(ThriftCompilerUsePathLookup)' == 'true' and '$(_ThriftBuildToolsCompilerProbeExitCode)' == '0'">
+      <_ThriftBuildToolsCompilerVersionOutput>@(_ThriftBuildToolsCompilerProbeOutput)</_ThriftBuildToolsCompilerVersionOutput>
+    </PropertyGroup>
+    <Error Condition="'$(ThriftCompilerUsePathLookup)' == 'true' and '$(_ThriftBuildToolsCompilerProbeExitCode)' == '0' and !$([System.String]::Copy('$(_ThriftBuildToolsCompilerVersionOutput)').Contains('$(ThriftExpectedCompilerVersion)'))"
+           Text="Apache Thrift Compiler $(ThriftExpectedCompilerVersion) is required, but '$(ThriftCompilerPath) -version' returned '$(_ThriftBuildToolsCompilerVersionOutput)'." />
+  </Target>
+
+  <Target Name="_ThriftBuildToolsGenerate"
+          DependsOnTargets="_ThriftBuildToolsValidate"
+          Condition="'$(ThriftBuildToolsEnabled)' == 'true' and '@(Thrift)' != ''"
+          Inputs="$(_ThriftBuildToolsGenerationInputs)"
+          Outputs="$(_ThriftBuildToolsOutputDir)%(Thrift.Filename)/.thrift-buildtools.stamp">
+    <PropertyGroup>
+      <_ThriftBuildToolsIncludeArguments>-I &quot;$(MSBuildProjectDirectory)&quot; @(ThriftIncludePath->'-I &quot;%(FullPath)&quot;', ' ')</_ThriftBuildToolsIncludeArguments>
+      <_ThriftBuildToolsRecursiveArgument Condition="'$(ThriftRecursive)' == 'true'">-r</_ThriftBuildToolsRecursiveArgument>
+      <_ThriftBuildToolsStrictArgument Condition="'$(ThriftStrict)' == 'true'">-strict</_ThriftBuildToolsStrictArgument>
+    </PropertyGroup>
+
+    <RemoveDir Directories="$(_ThriftBuildToolsOutputDir)%(Thrift.Filename)" />
+    <MakeDir Directories="$(_ThriftBuildToolsOutputDir)%(Thrift.Filename)" />
+    <Exec Command="&quot;$(ThriftCompilerPath)&quot; $(_ThriftBuildToolsStrictArgument) $(_ThriftBuildToolsRecursiveArgument) $(_ThriftBuildToolsIncludeArguments) --gen &quot;$(_ThriftBuildToolsGeneratorSpec)&quot; -out &quot;$(_ThriftBuildToolsOutputDir)%(Thrift.Filename)&quot; $(ThriftAdditionalArguments) &quot;%(Thrift.FullPath)&quot;"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="Low" />
+    <Touch Files="$(_ThriftBuildToolsOutputDir)%(Thrift.Filename)/.thrift-buildtools.stamp"
+           AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="_ThriftBuildToolsIncludeGenerated"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="_ThriftBuildToolsGenerate"
+          Condition="'$(ThriftBuildToolsEnabled)' == 'true' and '@(Thrift)' != ''">
+    <ItemGroup>
+      <_ThriftBuildToolsGeneratedSource Include="$(_ThriftBuildToolsOutputDir)%(Thrift.Filename)/**/*.cs" />
+      <Compile Include="@(_ThriftBuildToolsGeneratedSource->Distinct())"
+               Exclude="@(Compile)" />
+      <FileWrites Include="@(_ThriftBuildToolsGeneratedSource)" />
+      <FileWrites Include="$(_ThriftBuildToolsOutputDir)%(Thrift.Filename)/.thrift-buildtools.stamp" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_ThriftBuildToolsSourceFilesProjectOutputGroup"
+          BeforeTargets="SourceFilesProjectOutputGroup"
+          Condition="'$(ThriftBuildToolsEnabled)' == 'true' and '@(Thrift)' != ''">
+    <ItemGroup>
+      <SourceFilesProjectOutputGroupOutput Include="@(Thrift->'%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_ThriftBuildToolsClean"
+          AfterTargets="Clean"
+          Condition="'$(ThriftBuildToolsEnabled)' == 'true' and Exists('$(_ThriftBuildToolsOutputDir)')">
+    <RemoveDir Directories="$(_ThriftBuildToolsOutputDir)" />
+  </Target>
+</Project>

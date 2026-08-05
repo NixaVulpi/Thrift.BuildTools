@@ -1,0 +1,284 @@
+name: Build, test, and publish
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  THRIFT_VERSION: 0.24.0
+  THRIFT_COMMIT: 6d2ec95f450b4ce404afb8929ff479e68770141a
+  PACKAGE_VERSION: 0.24.0
+
+jobs:
+  native:
+    name: Native compiler (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows_x86
+            runner: windows-2022
+            family: windows
+            execute: native
+          - platform: windows_x64
+            runner: windows-2022
+            family: windows
+            execute: native
+          - platform: windows_arm64
+            runner: windows-2022
+            family: windows
+            execute: none
+          - platform: linux_x86
+            runner: ubuntu-22.04
+            family: linux
+            packages: gcc-multilib g++-multilib
+            execute: native
+          - platform: linux_x64
+            runner: ubuntu-22.04
+            family: linux
+            packages: gcc g++
+            execute: native
+          - platform: linux_arm64
+            runner: ubuntu-22.04
+            family: linux
+            packages: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu qemu-user
+            execute: qemu-aarch64
+          - platform: macosx_x64
+            runner: macos-15-intel
+            family: macos
+            execute: native
+          - platform: macosx_arm64
+            runner: macos-15
+            family: macos
+            execute: native
+
+    steps:
+      - name: Checkout build tools
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Checkout official Apache Thrift source
+        uses: actions/checkout@v7
+        with:
+          repository: apache/thrift
+          ref: v${{ env.THRIFT_VERSION }}
+          path: upstream/thrift
+          persist-credentials: false
+
+      - name: Verify Apache Thrift source revision
+        shell: pwsh
+        run: |
+          $actual = (git -C upstream/thrift rev-parse HEAD).Trim()
+          if ($actual -ne $env:THRIFT_COMMIT) {
+            throw "Apache Thrift source revision is $actual, expected $env:THRIFT_COMMIT."
+          }
+
+      - name: Install Windows parser generators
+        if: matrix.family == 'windows'
+        shell: pwsh
+        run: |
+          choco install winflexbison3 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not install winflexbison3."
+          }
+          "FLEX_EXECUTABLE=$((Get-Command win_flex.exe).Source)" >> $env:GITHUB_ENV
+          "BISON_EXECUTABLE=$((Get-Command win_bison.exe).Source)" >> $env:GITHUB_ENV
+
+      - name: Install Linux build dependencies
+        if: matrix.family == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends bison flex ninja-build ${{ matrix.packages }}
+
+      - name: Install macOS build dependencies
+        if: matrix.family == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install bison flex ninja
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
+
+      - name: Build native compiler
+        shell: pwsh
+        run: ./eng/Build-NativeCompiler.ps1 -Platform '${{ matrix.platform }}' -SourceDirectory upstream/thrift
+
+      - name: Execute native compiler
+        if: matrix.execute == 'native'
+        shell: pwsh
+        run: |
+          $name = if ('${{ matrix.family }}' -eq 'windows') { 'thrift.exe' } else { 'thrift' }
+          ./eng/Verify-NativeCompiler.ps1 `
+            -Path "artifacts/native/${{ matrix.platform }}/$name" `
+            -Platform '${{ matrix.platform }}' `
+            -CanExecute
+
+      - name: Execute Linux Arm64 compiler through QEMU
+        if: matrix.execute == 'qemu-aarch64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(qemu-aarch64 -L /usr/aarch64-linux-gnu artifacts/native/linux_arm64/thrift -version)"
+          echo "$output"
+          grep -F "0.24.0" <<< "$output"
+
+      - name: Upload native compiler
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.platform }}
+          path: artifacts/native
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    name: Pack NuGet
+    needs: native
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download native compilers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          path: src/Thrift.BuildTools/tools
+          merge-multiple: true
+
+      - name: Restore executable permissions
+        shell: bash
+        run: chmod +x src/Thrift.BuildTools/tools/linux_*/thrift src/Thrift.BuildTools/tools/macosx_*/thrift
+
+      - name: Verify native compiler architecture
+        shell: pwsh
+        run: |
+          $platforms = @(
+            'windows_x86', 'windows_x64', 'windows_arm64',
+            'linux_x86', 'linux_x64', 'linux_arm64',
+            'macosx_x64', 'macosx_arm64'
+          )
+          foreach ($platform in $platforms) {
+            $name = if ($platform.StartsWith('windows_')) { 'thrift.exe' } else { 'thrift' }
+            ./eng/Verify-NativeCompiler.ps1 `
+              -Path "src/Thrift.BuildTools/tools/$platform/$name" `
+              -Platform $platform
+          }
+
+      - name: Pack and smoke test
+        shell: pwsh
+        run: ./eng/Test-Package.ps1 -PackageVersion $env:PACKAGE_VERSION
+
+      - name: Upload NuGet package
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuget
+          path: artifacts/package/*.nupkg
+          if-no-files-found: error
+          retention-days: 14
+
+  smoke:
+    name: Package smoke test (${{ matrix.platform }})
+    needs: package
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows_x64
+            runner: windows-2022
+            additional_cpu: x86
+          - platform: windows_arm64
+            runner: windows-11-arm
+            additional_cpu: ""
+          - platform: linux_x64
+            runner: ubuntu-22.04
+            additional_cpu: x86
+          - platform: linux_arm64
+            runner: ubuntu-24.04-arm
+            additional_cpu: ""
+          - platform: macosx_x64
+            runner: macos-15-intel
+            additional_cpu: ""
+          - platform: macosx_arm64
+            runner: macos-15
+            additional_cpu: ""
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download NuGet package
+        uses: actions/download-artifact@v8
+        with:
+          name: nuget
+          path: artifacts/package
+
+      - name: Test package
+        shell: pwsh
+        run: |
+          $package = Get-ChildItem artifacts/package -Filter '*.nupkg' | Select-Object -First 1
+          if ('${{ matrix.additional_cpu }}') {
+            ./eng/Test-Package.ps1 -PackagePath $package.FullName -AdditionalToolCpu '${{ matrix.additional_cpu }}'
+          }
+          else {
+            ./eng/Test-Package.ps1 -PackagePath $package.FullName
+          }
+
+  publish:
+    name: Publish NuGet.org
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: smoke
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: nuget
+          path: artifacts/package
+
+      - name: Validate release tag
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -ne "v$env:PACKAGE_VERSION") {
+            throw "Release tag '$env:GITHUB_REF_NAME' must match package version 'v$env:PACKAGE_VERSION'."
+          }
+
+      - name: Push package
+        shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:NUGET_API_KEY)) {
+            throw "Repository secret NUGET_API_KEY is not configured."
+          }
+          dotnet nuget push artifacts/package/*.nupkg `
+            --api-key $env:NUGET_API_KEY `
+            --source https://api.nuget.org/v3/index.json `
+            --skip-duplicate
