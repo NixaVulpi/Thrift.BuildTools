@@ -118,8 +118,10 @@ cover every supported target framework, incremental generation, clean, and
 Visual Studio design-time generation.
 
 Pushing a tag matching the package version, for example `v0.24.0`, publishes
-the tested package to NuGet.org. The GitHub repository must define a
-`NUGET_API_KEY` Actions secret.
+the tested package to NuGet.org. Configure a NuGet.org trusted publishing policy
+for `.github/workflows/ci.yml`, then define a `NUGET_USER` Actions secret with
+the NuGet.org profile name (not the email address). The workflow exchanges its
+GitHub OIDC token for a short-lived NuGet API key during publication.
 
 ## Licensing
 
