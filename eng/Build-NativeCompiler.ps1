@@ -113,7 +113,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "CMake build failed for $Platform."
 }
 
-if (!Test-Path -LiteralPath $compiler) {
+if (-not (Test-Path -LiteralPath $compiler)) {
     throw "The compiler output '$compiler' was not produced."
 }
 
