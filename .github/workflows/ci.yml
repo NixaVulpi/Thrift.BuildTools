@@ -16,6 +16,8 @@ env:
   THRIFT_VERSION: 0.24.0
   THRIFT_COMMIT: 6d2ec95f450b4ce404afb8929ff479e68770141a
   PACKAGE_VERSION: 0.24.0
+  WINFLEXBISON_VERSION: 2.5.24
+  WINFLEXBISON_SHA256: 39C6086CE211D5415500ACC5ED2D8939861CA1696AEE48909C7F6DAF5122B505
 
 jobs:
   native:
@@ -87,12 +89,19 @@ jobs:
         if: matrix.family == 'windows'
         shell: pwsh
         run: |
-          choco install winflexbison3 --yes --no-progress
-          if ($LASTEXITCODE -ne 0) {
-            throw "Could not install winflexbison3."
+          $archive = Join-Path $env:RUNNER_TEMP "win_flex_bison-$env:WINFLEXBISON_VERSION.zip"
+          $installDirectory = Join-Path $env:RUNNER_TEMP "win_flex_bison-$env:WINFLEXBISON_VERSION"
+          $downloadUrl = "https://github.com/lexxmark/winflexbison/releases/download/v$env:WINFLEXBISON_VERSION/win_flex_bison-$env:WINFLEXBISON_VERSION.zip"
+
+          Invoke-WebRequest -Uri $downloadUrl -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 5
+          $actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if ($actualHash -ne $env:WINFLEXBISON_SHA256) {
+            throw "WinFlexBison archive hash is $actualHash, expected $env:WINFLEXBISON_SHA256."
           }
-          "FLEX_EXECUTABLE=$((Get-Command win_flex.exe).Source)" >> $env:GITHUB_ENV
-          "BISON_EXECUTABLE=$((Get-Command win_bison.exe).Source)" >> $env:GITHUB_ENV
+
+          Expand-Archive -LiteralPath $archive -DestinationPath $installDirectory
+          "FLEX_EXECUTABLE=$(Join-Path $installDirectory 'win_flex.exe')" >> $env:GITHUB_ENV
+          "BISON_EXECUTABLE=$(Join-Path $installDirectory 'win_bison.exe')" >> $env:GITHUB_ENV
 
       - name: Install Linux build dependencies
         if: matrix.family == 'linux'
